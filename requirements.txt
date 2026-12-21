@@ -1,0 +1,3 @@
+pywebview
+openpyxl
+pywin32

@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>HomeQueue</title>
+<link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div id="update-bar" class="update-bar hidden" role="alert">
+    <span class="update-icon">⟳</span>
+    <div><b>The app has been updated.</b> Save what you're doing, then close the app and open it again to get the new version.</div>
+    <button type="button" id="btn-update-close" class="btn-primary btn-sm">Close app now</button>
+    <button type="button" id="btn-update-later" class="btn-ghost btn-sm">Later</button>
+  </div>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <img id="brand-logo" src="logo.png" alt="Oakridge Housing" class="brand-logo" />
+        <div class="brand-sub">Master Waiting List &amp; Lettings</div>
+      </div>
+      <div id="test-banner" class="test-banner hidden" title="">TEST COPY<span>Not the live waiting list. Changes here don't affect staff.</span></div>
+
+      <button id="btn-new-app" class="btn-primary btn-block">
+        <span>+</span> Add New Applicant
+      </button>
+
+      <nav class="nav-group">
+        <div class="nav-heading">Waiting List Views</div>
+        <button class="nav-item active" data-view="register">
+          <span>Master Waiting List</span>
+          <span id="nav-badge-active" class="nav-pill pill-blue">0</span>
+        </button>
+        <button class="nav-item" data-view="housed">
+          <span>Already Housed &amp; Transfers</span>
+          <span id="nav-badge-housed" class="nav-pill pill-green">0</span>
+        </button>
+        <button class="nav-item" data-view="analytics">
+          <span>Demand &amp; Board Analytics</span>
+        </button>
+        <button class="nav-item" data-view="activity">
+          <span>Activity Log</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-sla-card sync-card">
+        <div class="sla-card-label">Last updated</div>
+        <div id="sync-list" class="sync-list"></div>
+        <div class="sla-card-sub" id="sidebar-total-sub" style="margin-top:6px"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="theme-switcher" role="group" aria-label="Appearance">
+          <button type="button" class="theme-btn" data-theme-pref="light">☀ Light</button>
+          <button type="button" class="theme-btn" data-theme-pref="dark">☾ Dark</button>
+          <button type="button" class="theme-btn active" data-theme-pref="system">Auto</button>
+        </div>
+        <div class="textsize-row" title="Text size (Ctrl + / Ctrl - / Ctrl 0). Saved for you only.">
+          <span class="ts-label">Text size</span>
+          <button type="button" class="theme-btn" id="btn-text-smaller" aria-label="Smaller text">A−</button>
+          <span class="ts-val" id="text-size-val">100%</span>
+          <button type="button" class="theme-btn" id="btn-text-bigger" aria-label="Bigger text">A+</button>
+        </div>
+        <button id="btn-import-wix" class="btn-ghost btn-block" title="Import a new Wix Housing Application Form.csv export">Import Wix CSV…</button>
+        <button id="btn-resync-omni" class="btn-ghost btn-block" title="Re-check the waiting list against a new Contact Data OmniPrint report from Pyramid (.xlsx or .csv)">Sync Pyramid Tenants…<span class="btn-sub">Report: Contact Data OmniPrint</span></button>
+        <button id="btn-export" class="btn-ghost btn-block">Export Master Excel (.xlsx)</button>
+        <button id="btn-cleanup" class="btn-ghost btn-block" title="Delete applicants whose last application is over 6 years old">Clean Up Old Applicants…</button>
+        <button id="btn-open-folder" class="btn-ghost btn-block">Open Waiting List Folder</button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-area">
+      <header class="topbar">
+        <div>
+          <h1 id="view-title" class="page-title">Master Waiting List</h1>
+          <p id="view-subtitle" class="page-subtitle">Unified register combining Combine Sheet.xlsx, Scanned Paper Forms, Wix Online Applications, and Pyramid Tenant checks</p>
+        </div>
+        <div class="topbar-controls" id="register-controls">
+          <div class="search-wrap">
+            <input id="search-input" type="search" placeholder="Search name, ID, NI number, phone, email, Prop Key, notes…" autocomplete="off" />
+          </div>
+        </div>
+      </header>
+
+      <!-- VIEW 1: Master Waiting List Register -->
+      <section id="view-register" class="view-section">
+        <div class="segmented-bar" id="status-tabs">
+          <button class="seg-tab active" data-tab="active">Active Waiting (<span id="tab-cnt-active">0</span>)</button>
+          <button class="seg-tab" data-tab="approved">Approved (<span id="tab-cnt-approved">0</span>)</button>
+          <button class="seg-tab" data-tab="viewing">Viewing / Offered (<span id="tab-cnt-viewing">0</span>)</button>
+          <button class="seg-tab" data-tab="housed">Already Housed (<span id="tab-cnt-housed">0</span>)</button>
+          <button class="seg-tab" data-tab="transfers">Current Tenants / Transfers (<span id="tab-cnt-transfers">0</span>)</button>
+          <button class="seg-tab" data-tab="closed">Closed / Housed Elsewhere (<span id="tab-cnt-closed">0</span>)</button>
+          <button class="seg-tab" data-tab="all">All Combined (<span id="tab-cnt-all">0</span>)</button>
+        </div>
+
+        <div class="filter-bar" id="filter-bar">
+          <label class="filter-field"><span>Gender</span>
+            <select id="filter-gender" class="select-pill">
+              <option value="">Any</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="__none">Not recorded</option>
+            </select>
+          </label>
+          <label class="filter-field"><span>Bedroom</span>
+            <select id="filter-bedroom" class="select-pill">
+              <option value="">Any size</option>
+              <option value="Studio / Hostel">Studio / Hostel</option>
+              <option value="1 Bed">1 Bed</option>
+              <option value="2 Bed">2 Bed</option>
+              <option value="3 Bed">3 Bed</option>
+              <option value="4+ Bed">4+ Bed</option>
+              <option value="Unspecified">Unspecified</option>
+            </select>
+          </label>
+          <label class="filter-field"><span>Household</span>
+            <select id="filter-household" class="select-pill">
+              <option value="">Any</option>
+              <option value="1">1 person</option>
+              <option value="2">2 people</option>
+              <option value="3">3 people</option>
+              <option value="4">4 people</option>
+              <option value="5+">5 or more</option>
+              <option value="__none">Not recorded</option>
+            </select>
+          </label>
+          <label class="filter-field"><span>Area</span>
+            <select id="filter-area" class="select-pill"></select>
+          </label>
+          <label class="filter-field"><span>Need</span>
+            <select id="filter-need" class="select-pill">
+              <option value="">Any</option>
+              <option value="homeless">Homeless / at risk</option>
+              <option value="medical">Medical / disability</option>
+              <option value="either">Homeless or medical</option>
+              <option value="council">On a council register</option>
+            </select>
+          </label>
+          <label class="filter-field"><span>Check</span>
+            <select id="filter-check" class="select-pill">
+              <option value="">Any</option>
+              <option value="dup">Possible duplicates</option>
+              <option value="pinned">Pinned only</option>
+            </select>
+          </label>
+          <label class="filter-field"><span>Notes</span>
+            <select id="filter-notes" class="select-pill">
+              <option value="">Any</option>
+              <option value="7">Note added in last 7 days</option>
+              <option value="30">Note added in last 30 days</option>
+              <option value="has">Has notes</option>
+              <option value="none">No notes yet</option>
+            </select>
+          </label>
+          <label class="filter-field"><span>Source</span>
+            <select id="filter-source" class="select-pill">
+              <option value="">Any</option>
+              <option value="Wix">Wix online form</option>
+              <option value="Combine Sheet">Combine Sheet (paper)</option>
+              <option value="Internal Transfer">Internal transfer</option>
+              <option value="SEA">SEA database</option>
+            </select>
+          </label>
+          <label class="filter-field"><span>Applied from</span>
+            <input id="filter-from" type="date" class="select-pill" />
+          </label>
+          <label class="filter-field"><span>to</span>
+            <input id="filter-to" type="date" class="select-pill" />
+          </label>
+          <label class="filter-field"><span>Sort by</span>
+            <select id="filter-sort" class="select-pill">
+              <option value="oldest">Longest waiting</option>
+              <option value="newest">Newest applied</option>
+              <option value="note">Newest note first</option>
+              <option value="name">Name A–Z</option>
+            </select>
+          </label>
+          <button type="button" id="btn-clear-filters" class="btn-ghost filter-clear">Clear filters</button>
+        </div>
+        <div class="result-count" id="result-count"></div>
+
+        <div class="table-card">
+          <table class="ticket-table">
+            <thead>
+              <tr>
+                <th style="width:34px" title="Pinned applicants stay at the top">📌</th>
+                <th style="width:112px">App ID</th>
+                <th style="width:250px">Applicant</th>
+                <th style="width:78px">Gender</th>
+                <th style="width:92px" title="Total household members, including the applicant">Household</th>
+                <th style="width:160px">Bedroom &amp; Area</th>
+                <th style="width:170px">Need</th>
+                <th style="width:250px">Status</th>
+                <th style="min-width:104px">Applied / Note</th>
+              </tr>
+            </thead>
+            <tbody id="applicants-tbody"></tbody>
+          </table>
+          <div id="empty-state" class="empty-state hidden">
+            <div class="empty-title">No matching applicants</div>
+            <div class="empty-sub">Adjust your search, filters or status tab above.</div>
+          </div>
+          <div id="show-more-wrap" class="show-more hidden">
+            <button type="button" id="btn-show-more" class="btn-secondary">Show more</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: Already Housed & Pyramid Tenant Reconciliation -->
+      <section id="view-housed" class="view-section hidden">
+        <div class="law-banner banner-green">
+          <div class="law-banner-title">Pyramid (`OmniPrint`) &amp; Staff Move-In Reconciliation</div>
+          <div class="law-banner-sub">
+            Applicants below were matched against the 920-row Pyramid tenant list (by NI Number, Full Name, Email, or Phone) or confirmed in Combine Sheet staff move-in notes. Distinguishes <strong>Already Housed</strong> (moved in after applying) from <strong>Current Tenants</strong> applying for an internal transfer / hostel move-on.
+          </div>
+        </div>
+
+        <div class="table-card">
+          <table class="ticket-table">
+            <thead>
+              <tr>
+                <th style="width:118px">App ID</th>
+                <th style="width:200px">Applicant Name</th>
+                <th style="width:235px">Classification</th>
+                <th style="width:125px">Assigned Prop Key</th>
+                <th style="width:220px">Assigned Property Address</th>
+                <th style="width:115px">Applied Date</th>
+                <th style="width:115px">Moved In Date</th>
+                <th>How Matched &amp; Notes</th>
+              </tr>
+            </thead>
+            <tbody id="housed-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- VIEW 5: Activity log (every applicant's history in one place) -->
+      <section id="view-activity" class="view-section hidden">
+        <div class="filter-bar">
+          <label class="filter-field act-search"><span>Search</span>
+            <input id="act-search" type="search" class="select-pill" placeholder="Name, App ID or text" autocomplete="off" />
+          </label>
+          <label class="filter-field"><span>Type</span>
+            <select id="act-type" class="select-pill">
+              <option value="">All activity</option>
+              <option value="status">Status changes</option>
+              <option value="edit">Details edited</option>
+              <option value="note">Notes</option>
+              <option value="added">Applicants added</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label class="filter-field"><span>By</span>
+            <select id="act-user" class="select-pill"><option value="">Anyone</option></select>
+          </label>
+          <label class="filter-field"><span>Period</span>
+            <select id="act-period" class="select-pill">
+              <option value="7">Last 7 days</option>
+              <option value="30" selected>Last 30 days</option>
+              <option value="90">Last 90 days</option>
+              <option value="365">Last 12 months</option>
+              <option value="">All time</option>
+            </select>
+          </label>
+          <button type="button" id="btn-act-clear" class="btn-ghost filter-clear">Clear filters</button>
+        </div>
+        <div class="result-count" id="act-count"></div>
+        <div class="table-card">
+          <table class="ticket-table act-table">
+            <thead>
+              <tr>
+                <th style="width:140px">When</th>
+                <th style="width:130px">By</th>
+                <th style="width:230px">Applicant</th>
+                <th style="width:130px">Type</th>
+                <th>What changed</th>
+              </tr>
+            </thead>
+            <tbody id="activity-tbody"></tbody>
+          </table>
+          <div class="show-more hidden" id="act-more"><button type="button" class="btn-ghost" id="btn-act-more">Show more</button></div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: Demand & Board Analytics -->
+      <section id="view-analytics" class="view-section hidden">
+        <div class="kpi-strip" id="analytics-kpis"></div>
+        <div class="analytics-grid">
+          <div class="chart-card">
+            <h3 class="chart-title">Active Waiting List by Bedroom Need</h3>
+            <div id="chart-bedroom" class="bar-list"></div>
+          </div>
+          <div class="chart-card">
+            <h3 class="chart-title">Active Waiting List by Preferred Area</h3>
+            <div id="chart-area" class="bar-list"></div>
+          </div>
+          <div class="chart-card">
+            <h3 class="chart-title">Active Waiting List by Gender</h3>
+            <div id="chart-gender" class="bar-list"></div>
+          </div>
+          <div class="chart-card">
+            <h3 class="chart-title">Combined Register by Application Status</h3>
+            <div id="chart-status" class="bar-list"></div>
+          </div>
+          <div class="chart-card">
+            <h3 class="chart-title">Combined Register by Data Source</h3>
+            <div id="chart-source" class="bar-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Slide-Over Applicant Detail Drawer -->
+    <aside id="detail-drawer" class="detail-drawer hidden">
+      <div class="drawer-header">
+        <div>
+          <span id="d-id" class="ticket-id-badge">HQ-WL-0001</span>
+          <span id="d-status-badge" class="sla-pill">Active</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="btn-edit-applicant" class="btn-primary btn-sm" title="Unlock the fields to change this applicant">✎ Edit</button>
+          <button id="btn-save-applicant" class="btn-primary btn-sm hidden">Save</button>
+          <button id="btn-cancel-edit" class="btn-secondary btn-sm hidden">Cancel</button>
+          <button id="btn-pin-applicant" class="btn-secondary btn-sm" title="Pin to the top of the list for everyone">📌 Pin</button>
+          <button id="btn-email-applicant" class="btn-secondary btn-sm" title="Open an email with their reference number for you to check and send">✉ Email applicant</button>
+          <button id="btn-open-pdf" class="btn-secondary btn-sm hidden">Open Scanned PDF</button>
+          <button id="btn-close-drawer" class="icon-btn">✕</button>
+        </div>
+      </div>
+
+      <div class="drawer-body">
+        <div id="d-photo-box" class="photo-box hidden">
+          <div id="d-photo-strip" class="photo-strip"></div>
+          <div class="photo-meta">
+            <div id="d-photo-name" class="photo-name"></div>
+            <div class="photo-caption">Proof of ID from their Wix application. Click a photo to open it full size.</div>
+            <div id="d-photo-other" class="photo-other"></div>
+          </div>
+        </div>
+        <div id="d-housed-banner" class="housed-alert-box hidden"></div>
+        <div id="d-shared-warning" class="repeat-alert-box hidden"></div>
+        <div id="d-dup-warning" class="repeat-alert-box hidden"></div>
+        <div id="d-applications" class="applications-box hidden"></div>
+        <div id="d-unsaved-bar" class="unsaved-bar hidden">
+          <span>You have unsaved changes.</span>
+          <button type="button" id="btn-unsaved-save" class="btn-primary btn-sm">Save</button>
+          <button type="button" id="btn-unsaved-discard" class="btn-secondary btn-sm">Discard</button>
+          <button type="button" id="btn-unsaved-keep" class="btn-secondary btn-sm">Keep editing</button>
+        </div>
+
+        <form id="drawer-form" autocomplete="off">
+          <label class="field">
+            <span>Waiting List Status</span>
+            <select id="d-status"></select>
+          </label>
+
+          <div class="form-row-4">
+            <label class="field">
+              <span>First Name</span>
+              <input id="d-first-name" type="text" required />
+            </label>
+            <label class="field">
+              <span>Last Name</span>
+              <input id="d-last-name" type="text" required />
+            </label>
+            <label class="field">
+              <span>Gender</span>
+              <select id="d-gender">
+                <option value="">Not recorded</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>NI Number</span>
+              <input id="d-ni" type="text" />
+            </label>
+          </div>
+
+          <div class="form-row-4">
+            <label class="field">
+              <span>Phone Number</span>
+              <input id="d-phone" type="text" />
+            </label>
+            <label class="field">
+              <span>Email Address</span>
+              <input id="d-email" type="text" />
+            </label>
+            <label class="field">
+              <span>Bedroom Need</span>
+              <input id="d-bedroom" type="text" />
+            </label>
+            <label class="field" title="Total number of people, including the applicant">
+              <span>Household Members</span>
+              <input id="d-household-size" type="number" min="1" max="20" step="1" placeholder="Total incl. applicant" />
+            </label>
+          </div>
+
+          <div class="form-row-3">
+            <label class="field" style="grid-column:span 2">
+              <span>Present Address</span>
+              <input id="d-present-address" type="text" />
+            </label>
+            <label class="field">
+              <span>Preferred Area</span>
+              <input id="d-preferred-area" type="text" />
+            </label>
+          </div>
+
+          <!-- HomeQueue Housed / Assigned Property Section -->
+          <div class="milestones-box">
+            <div class="milestones-title">HomeQueue Tenancy (if housed by HomeQueue)</div>
+            <div class="form-row-3">
+              <label class="field">
+                <span>Assigned Prop Key</span>
+                <input id="d-hq-prop-key" type="text" list="datalist-prop-keys" placeholder="e.g. CAMB5841" />
+              </label>
+              <label class="field">
+                <span>Assigned Property Address</span>
+                <input id="d-hq-address" type="text" placeholder="Auto-filled or enter address" />
+              </label>
+              <label class="field">
+                <span>Moved In Date</span>
+                <input id="d-hq-moved-in" type="date" />
+              </label>
+            </div>
+          </div>
+
+          <div class="form-row-3">
+            <label class="field">
+              <span>Offer 1</span>
+              <input id="d-offer-1" type="text" placeholder="Property &amp; outcome" />
+            </label>
+            <label class="field">
+              <span>Offer 2</span>
+              <input id="d-offer-2" type="text" placeholder="Property &amp; outcome" />
+            </label>
+            <label class="field">
+              <span>Offer 3</span>
+              <input id="d-offer-3" type="text" placeholder="Property &amp; outcome" />
+            </label>
+          </div>
+
+          <div class="form-row-2">
+            <label class="field">
+              <span>Application Decision</span>
+              <input id="d-cs-decision" type="text" placeholder="e.g. Approved, Rejected, Cancelled" />
+            </label>
+            <label class="field">
+              <span>Referred to Supported Housing (SEA)</span>
+              <input id="d-sea" type="text" placeholder="Yes / No" />
+            </label>
+          </div>
+
+          <label class="field">
+            <span>General Notes</span>
+            <textarea id="d-staff-notes" rows="2"></textarea>
+          </label>
+
+          <label class="field">
+            <span>Calls &amp; Follow-Ups</span>
+            <input id="d-officer-notes" type="text" placeholder="e.g. Called 04/11, no answer. Try again Friday" />
+          </label>
+
+          <label class="field">
+            <span>Housing Need (homelessness, medical, current situation)</span>
+            <textarea id="d-difficulties" rows="3"></textarea>
+          </label>
+
+          <label class="field">
+            <span>Household &amp; Council Register</span>
+            <textarea id="d-household" rows="2"></textarea>
+          </label>
+
+          <div id="d-docs-box" class="milestones-box hidden">
+            <div class="milestones-title">Uploaded Wix Documents &amp; Scanned Application Form</div>
+            <div id="d-docs-links" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+          </div>
+
+          <div class="drawer-actions">
+            <button type="button" id="btn-cancel-edit-2" class="btn-secondary">Cancel</button>
+            <button type="submit" class="btn-primary">Save Applicant Changes</button>
+          </div>
+        </form>
+
+        <div class="activity-section">
+          <div class="activity-title">History &amp; Contact Log</div>
+          <div class="note-Entry">
+            <input id="note-input" type="text" placeholder="Log a call, text, viewing, document check or offer (date and time are added automatically)" />
+            <button type="button" id="btn-add-note" class="btn-secondary">Add Note</button>
+          </div>
+          <ul id="d-activity-list" class="activity-list"></ul>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Modal: Add New Applicant -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>Add New Waiting List Applicant</h2>
+        <button id="btn-close-modal" class="icon-btn">✕</button>
+      </div>
+      <form id="new-app-form" autocomplete="off">
+        <div class="form-row-4">
+          <label class="field">
+            <span>First Name *</span>
+            <input id="n-first-name" type="text" required />
+          </label>
+          <label class="field">
+            <span>Last Name *</span>
+            <input id="n-last-name" type="text" required />
+          </label>
+          <label class="field">
+            <span>Gender</span>
+            <select id="n-gender">
+              <option value="">Not recorded</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Date Applied *</span>
+            <input id="n-date" type="date" required />
+          </label>
+        </div>
+
+        <div class="form-row-3">
+          <label class="field">
+            <span>Phone Number</span>
+            <input id="n-phone" type="text" />
+          </label>
+          <label class="field">
+            <span>Email</span>
+            <input id="n-email" type="email" />
+          </label>
+          <label class="field">
+            <span>NI Number</span>
+            <input id="n-ni" type="text" />
+          </label>
+        </div>
+
+        <div class="form-row-3">
+          <label class="field">
+            <span>Bedroom Size Needed</span>
+            <select id="n-bedroom"></select>
+          </label>
+          <label class="field">
+            <span>Preferred Area</span>
+            <select id="n-area"></select>
+          </label>
+          <label class="field">
+            <span>Initial Status</span>
+            <select id="n-status"></select>
+          </label>
+        </div>
+
+        <div class="form-row-2">
+          <label class="field">
+            <span>Present Address</span>
+            <input id="n-address" type="text" />
+          </label>
+          <label class="field">
+            <span>Postcode</span>
+            <input id="n-postcode" type="text" />
+          </label>
+        </div>
+
+        <div class="form-row-2">
+          <label class="field">
+            <span>Homelessness Situation</span>
+            <input id="n-homeless" type="text" placeholder="e.g. Homeless within 28 days / Section 21" />
+          </label>
+          <label class="field">
+            <span>Medical / Disability Need</span>
+            <input id="n-medical" type="text" placeholder="Any medical or mobility requirement" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Household &amp; General Notes</span>
+          <textarea id="n-notes" rows="3"></textarea>
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-cancel-modal" class="btn-ghost">Cancel</button>
+          <button type="submit" class="btn-primary">Add to Master Waiting List</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Import report (what an import changed) -->
+  <div id="report-backdrop" class="modal-backdrop hidden">
+    <div class="modal-sheet report-sheet" role="dialog" aria-labelledby="report-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="report-title">Import report</h2>
+          <div id="report-sub" class="report-sub"></div>
+        </div>
+        <button id="btn-close-report" class="icon-btn" title="Close">✕</button>
+      </div>
+      <div id="report-stats" class="report-stats"></div>
+      <div id="report-body" class="report-body"></div>
+      <div class="modal-footer">
+        <span class="report-hint">Click a person to open their record.</span>
+        <button type="button" id="btn-report-folder" class="btn-ghost" title="All saved import reports">Reports folder</button>
+        <button type="button" id="btn-report-excel" class="btn-ghost" title="Open this report in Excel">Open in Excel</button>
+        <button type="button" id="btn-ok-report" class="btn-primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Clean up old applicants (6-year retention) -->
+  <div id="cleanup-backdrop" class="modal-backdrop hidden">
+    <div class="modal-sheet report-sheet" role="dialog" aria-labelledby="cleanup-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="cleanup-title">Clean up old applicants</h2>
+          <div id="cleanup-sub" class="report-sub"></div>
+        </div>
+        <button id="btn-close-cleanup" class="icon-btn" title="Close">✕</button>
+      </div>
+      <div class="cleanup-tabs">
+        <button type="button" class="cleanup-tab active" data-tab="delete">To delete <span id="ct-delete"></span></button>
+        <button type="button" class="cleanup-tab" data-tab="archive">To archive <span id="ct-archive"></span></button>
+        <button type="button" class="cleanup-tab" data-tab="archived">Archived <span id="ct-archived"></span></button>
+      </div>
+      <div id="cleanup-note" class="sec-note cleanup-note"></div>
+      <div id="cleanup-body" class="report-body"></div>
+      <div class="modal-footer">
+        <span id="cleanup-count" class="report-hint"></span>
+        <button type="button" id="btn-cleanup-cancel" class="btn-ghost">Close</button>
+        <button type="button" id="btn-cleanup-run" class="btn-danger">Delete &amp; archive selected</button>
+      </div>
+    </div>
+  </div>
+
+  <datalist id="datalist-prop-keys"></datalist>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>
